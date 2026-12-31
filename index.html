@@ -1,11 +1,65 @@
 <!DOCTYPE html>
-<html>
+<html lang="ru">
 <head>
+    <meta charset="UTF-8">
     <title>сайт фанатов Jegg</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            overflow: hidden; /* чтобы не появлялись полосы прокрутки при полёте */
+            font-family: sans-serif;
+            background-color: #f9f9f9;
+        }
+
+        #flying-img {
+            position: fixed;
+            width: 150px; /* при желании можно изменить размер */
+            height: auto;
+            /* плавность полёта: 1.2 секунды на перелёт */
+            transition: left 1.2s ease-in-out, top 1.2s ease-in-out;
+            z-index: 10;
+            pointer-events: none; /* картинка не мешает выделять текст */
+        }
+    </style>
 </head>
 <body>
-    <h1>  сайт для бывших фанатов Jegg
-        
-        Здесь пока нечего нет</h1>
+    <h1>сайт для бывших фанатов Jegg<br><br>Здесь пока нечего нет</h1>
+
+    <!-- Картинка -->
+    <img id="flying-img" src="Без названия.jfif" alt="Jegg">
+
+    <script>
+        const img = document.getElementById('flying-img');
+
+        function moveRandom() {
+            // Если картинка ещё не загрузилась, берём размеры по умолчанию
+            const imgWidth = img.offsetWidth || 150;
+            const imgHeight = img.offsetHeight || 150;
+
+            // Максимальные координаты, чтобы картинка не улетела за экран
+            const maxX = window.innerWidth - imgWidth;
+            const maxY = window.innerHeight - imgHeight;
+
+            // Случайные координаты
+            const randomX = Math.max(0, Math.floor(Math.random() * maxX));
+            const randomY = Math.max(0, Math.floor(Math.random() * maxY));
+
+            img.style.left = randomX + 'px';
+            img.style.top = randomY + 'px';
+        }
+
+        // Запускаем перемещение после загрузки картинки
+        img.addEventListener('load', () => {
+            moveRandom();
+            setInterval(moveRandom, 1500); // менять точку каждые 1.5 секунды
+        });
+
+        // Если картинка уже в кэше браузера
+        if (img.complete) {
+            moveRandom();
+            setInterval(moveRandom, 1500);
+        }
+    </script>
 </body>
 </html>
