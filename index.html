@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>напиши WENN</title>
+  <title>Простой чат на Firebase</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -25,16 +25,20 @@
       gap: 16px;
     }
     h1 { font-size: 1.4rem; text-align: center; }
+
+    /* === СООБЩЕНИЯ В СТОЛБИК === */
     #messages {
       list-style: none;
       display: flex;
-      flex-direction: column;
+      flex-direction: column;   /* каждый элемент — на новой строке */
       gap: 10px;
-      max-height: 400px;
+      max-height: 420px;
       overflow-y: auto;
       padding-right: 8px;
     }
     #messages li {
+      display: block;           /* явно блочный элемент */
+      width: 100%;
       background: #eef2f7;
       padding: 10px 14px;
       border-radius: 12px;
@@ -46,10 +50,8 @@
       font-size: 0.75rem;
       margin-top: 4px;
     }
-    form {
-      display: flex;
-      gap: 8px;
-    }
+
+    form { display: flex; gap: 8px; }
     input[type="text"] {
       flex: 1;
       padding: 12px 16px;
@@ -78,13 +80,7 @@
     <h1>💬 Гостевая книга</h1>
     <ul id="messages"></ul>
     <form id="message-form">
-      <input
-        type="text"
-        id="message-input"
-        placeholder="Напишите сообщение..."
-        autocomplete="off"
-        required
-      />
+      <input type="text" id="message-input" placeholder="Напишите сообщение..." autocomplete="off" required />
       <button type="submit" id="send-button">Отправить</button>
     </form>
   </div>
@@ -92,7 +88,7 @@
   <script>
     // ====== НАСТРОЙКИ ======
     const DATABASE_URL = 'https://vp236-12210-default-rtdb.firebaseio.com';
-    const MESSAGES_PATH = '/messages'; // Путь, где будут храниться сообщения
+    const MESSAGES_PATH = '/messages';
 
     // ====== ЭЛЕМЕНТЫ ======
     const messagesEl = document.getElementById('messages');
@@ -100,72 +96,92 @@
     const inputEl = document.getElementById('message-input');
     const sendBtn = document.getElementById('send-button');
 
-    // ====== ОТОБРАЖЕНИЕ СООБЩЕНИЙ ======
+    // ====== ОТОБРАЖЕНИЕ (каждое сообщение — отдельная строка) ======
     function renderMessages(data) {
       messagesEl.innerHTML = '';
 
       if (!data) {
-        messagesEl.innerHTML = '<li>Пока нет сообщений. Будьте первым! ✨</li>';
+        const li = document.createElement('li');
+        li.textContent = 'Пока нет сообщений. Будьте первым! ✨';
+        messagesEl.appendChild(li);
         return;
       }
 
-      // data — объект вида { "-Nxxx": { text: "...", timestamp: 123 }, ... }
       const entries = Object.entries(data);
 
-      // Сортируем по времени (если timestamp есть), иначе — по ключу (хронологически)
+      // Сортируем по времени, если есть, иначе — по ключу (ключи push() хронологичны)
       entries.sort((a, b) => {
-        const ta = a[1]?.timestamp || 0;
-        const tb = b[1]?.timestamp || 0;
+        const ta = a[1] && typeof a[1] === 'object' ? (a[1].timestamp || 0) : 0;
+        const tb = b[1] && typeof b[1] === 'object' ? (b[1].timestamp || 0) : 0;
         if (ta !== tb) return ta - tb;
         return a[0].localeCompare(b[0]);
       });
 
       for (const [, msg] of entries) {
         const li = document.createElement('li');
-        const text = typeof msg === 'string' ? msg : (msg.text || '');
-        li.textContent = text;
 
-        if (msg && msg.timestamp) {
+        // Поддерживаем и строку, и объект { text, timestamp }
+        const text = typeof msg === 'string' ? msg : (msg && msg.text ? msg.text : '');
+        li.appendChild(document.createTextNode(text));
+
+        if (msg && typeof msg === 'object' && msg.timestamp) {
           const small = document.createElement('small');
           small.textContent = new Date(msg.timestamp).toLocaleString('ru-RU');
           li.appendChild(small);
         }
-        messagesEl.appendChild(li);
+
+        messagesEl.appendChild(li);   // каждый <li> идёт отдельной строкой
       }
 
-      // Прокрутка вниз
       messagesEl.scrollTop = messagesEl.scrollHeight;
     }
 
-    // ====== ПОЛУЧЕНИЕ СООБЩЕНИЙ (SSE в реальном времени) ======
+    // ====== ПОЛНАЯ ЗАГРУЗКА (обычный GET) ======
+    async function fetchAll() {
+      try {
+        const resp = await fetch(`${DATABASE_URL}${MESSAGES_PATH}.json`);
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const data = await resp.json();
+        renderMessages(data);
+      } catch (err) {
+        console.error('Ошибка загрузки сообщений:', err);
+      }
+    }
+
+    // ====== РЕАЛЬНОЕ ВРЕМЯ (SSE) ======
     function connectRealtime() {
-      // Firebase Realtime Database поддерживает SSE-поток через REST
       const sseUrl = `${DATABASE_URL}${MESSAGES_PATH}.json`;
       const eventSource = new EventSource(sseUrl);
 
-      eventSource.onmessage = (event) => {
+      // Firebase присылает ИМЕНОВАННЫЕ события: put / patch / keep-alive / cancel / auth_revoked
+      eventSource.addEventListener('put', (event) => {
         try {
           const parsed = JSON.parse(event.data);
-          // В SSE-ответе Firebase может прийти { path: "/", data: ... }
-          if (parsed && parsed.data !== undefined) {
+          // Если пришло всё дерево целиком (path === "/") — рендерим сразу
+          if (parsed.path === '/') {
             renderMessages(parsed.data);
           } else {
-            renderMessages(parsed);
+            // Частичное обновление — проще перечитать всё
+            fetchAll();
           }
         } catch (err) {
-          console.warn('Не удалось разобрать SSE-событие:', err);
+          console.warn('SSE put parse error:', err);
         }
-      };
+      });
 
-      eventSource.onerror = (err) => {
-        console.error('Ошибка SSE-соединения:', err);
-        // При ошибке можно попробовать переподключиться через некоторое время
+      eventSource.addEventListener('patch', () => {
+        // На любое частичное изменение — перечитываем список
+        fetchAll();
+      });
+
+      eventSource.onerror = () => {
+        // Соединение оборвалось — переподключаемся через 5 секунд
         eventSource.close();
         setTimeout(connectRealtime, 5000);
       };
     }
 
-    // ====== ОТПРАВКА СООБЩЕНИЯ ======
+    // ====== ОТПРАВКА ======
     formEl.addEventListener('submit', async (event) => {
       event.preventDefault();
       const text = inputEl.value.trim();
@@ -178,20 +194,13 @@
         const response = await fetch(`${DATABASE_URL}${MESSAGES_PATH}.json`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text: text,
-            timestamp: Date.now(),
-          }),
+          body: JSON.stringify({ text, timestamp: Date.now() }),
         });
-
-        if (!response.ok) {
-          throw new Error(`HTTP ${response.status}`);
-        }
-
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         inputEl.value = '';
       } catch (err) {
         console.error('Ошибка отправки:', err);
-        alert('Не удалось отправить сообщение. Проверьте соединение или правила базы данных.');
+        alert('Не удалось отправить сообщение. Проверьте правила базы данных.');
       } finally {
         sendBtn.disabled = false;
         inputEl.disabled = false;
@@ -200,7 +209,8 @@
     });
 
     // ====== СТАРТ ======
-    connectRealtime();
+    fetchAll();          // сначала показываем то, что уже есть в базе
+    connectRealtime();   // и подписываемся на обновления
   </script>
 </body>
 </html>
