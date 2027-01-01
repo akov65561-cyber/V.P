@@ -1,65 +1,206 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <title>сайт фанатов Jegg</title>
-    <style>
-        body {
-            margin: 0;
-            padding: 20px;
-            overflow: hidden; /* чтобы не появлялись полосы прокрутки при полёте */
-            font-family: sans-serif;
-            background-color: #f9f9f9;
-        }
-
-        #flying-img {
-            position: fixed;
-            width: 150px; /* при желании можно изменить размер */
-            height: auto;
-            /* плавность полёта: 1.2 секунды на перелёт */
-            transition: left 1.2s ease-in-out, top 1.2s ease-in-out;
-            z-index: 10;
-            pointer-events: none; /* картинка не мешает выделять текст */
-        }
-    </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>напиши WENN</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f2f4f8;
+      display: flex;
+      justify-content: center;
+      padding: 20px;
+    }
+    .chat {
+      width: 100%;
+      max-width: 600px;
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    h1 { font-size: 1.4rem; text-align: center; }
+    #messages {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-height: 400px;
+      overflow-y: auto;
+      padding-right: 8px;
+    }
+    #messages li {
+      background: #eef2f7;
+      padding: 10px 14px;
+      border-radius: 12px;
+      word-break: break-word;
+    }
+    #messages li small {
+      display: block;
+      color: #6b7280;
+      font-size: 0.75rem;
+      margin-top: 4px;
+    }
+    form {
+      display: flex;
+      gap: 8px;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 12px 16px;
+      border: 1px solid #d1d5db;
+      border-radius: 999px;
+      font-size: 1rem;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: #3b82f6; }
+    button {
+      padding: 12px 24px;
+      border: none;
+      border-radius: 999px;
+      background: #3b82f6;
+      color: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover { background: #2563eb; }
+    button:disabled { background: #9ca3af; cursor: not-allowed; }
+  </style>
 </head>
 <body>
-    <h1>сайт для бывших фанатов Jegg<br><br>Здесь пока нечего нет</h1>
+  <div class="chat">
+    <h1>💬 Гостевая книга</h1>
+    <ul id="messages"></ul>
+    <form id="message-form">
+      <input
+        type="text"
+        id="message-input"
+        placeholder="Напишите сообщение..."
+        autocomplete="off"
+        required
+      />
+      <button type="submit" id="send-button">Отправить</button>
+    </form>
+  </div>
 
-    <!-- Картинка -->
-    <img id="flying-img" src="Без названия.jfif" alt="Jegg">
+  <script>
+    // ====== НАСТРОЙКИ ======
+    const DATABASE_URL = 'https://vp236-12210-default-rtdb.firebaseio.com';
+    const MESSAGES_PATH = '/messages'; // Путь, где будут храниться сообщения
 
-    <script>
-        const img = document.getElementById('flying-img');
+    // ====== ЭЛЕМЕНТЫ ======
+    const messagesEl = document.getElementById('messages');
+    const formEl = document.getElementById('message-form');
+    const inputEl = document.getElementById('message-input');
+    const sendBtn = document.getElementById('send-button');
 
-        function moveRandom() {
-            // Если картинка ещё не загрузилась, берём размеры по умолчанию
-            const imgWidth = img.offsetWidth || 150;
-            const imgHeight = img.offsetHeight || 150;
+    // ====== ОТОБРАЖЕНИЕ СООБЩЕНИЙ ======
+    function renderMessages(data) {
+      messagesEl.innerHTML = '';
 
-            // Максимальные координаты, чтобы картинка не улетела за экран
-            const maxX = window.innerWidth - imgWidth;
-            const maxY = window.innerHeight - imgHeight;
+      if (!data) {
+        messagesEl.innerHTML = '<li>Пока нет сообщений. Будьте первым! ✨</li>';
+        return;
+      }
 
-            // Случайные координаты
-            const randomX = Math.max(0, Math.floor(Math.random() * maxX));
-            const randomY = Math.max(0, Math.floor(Math.random() * maxY));
+      // data — объект вида { "-Nxxx": { text: "...", timestamp: 123 }, ... }
+      const entries = Object.entries(data);
 
-            img.style.left = randomX + 'px';
-            img.style.top = randomY + 'px';
+      // Сортируем по времени (если timestamp есть), иначе — по ключу (хронологически)
+      entries.sort((a, b) => {
+        const ta = a[1]?.timestamp || 0;
+        const tb = b[1]?.timestamp || 0;
+        if (ta !== tb) return ta - tb;
+        return a[0].localeCompare(b[0]);
+      });
+
+      for (const [, msg] of entries) {
+        const li = document.createElement('li');
+        const text = typeof msg === 'string' ? msg : (msg.text || '');
+        li.textContent = text;
+
+        if (msg && msg.timestamp) {
+          const small = document.createElement('small');
+          small.textContent = new Date(msg.timestamp).toLocaleString('ru-RU');
+          li.appendChild(small);
         }
+        messagesEl.appendChild(li);
+      }
 
-        // Запускаем перемещение после загрузки картинки
-        img.addEventListener('load', () => {
-            moveRandom();
-            setInterval(moveRandom, 1500); // менять точку каждые 1.5 секунды
+      // Прокрутка вниз
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    // ====== ПОЛУЧЕНИЕ СООБЩЕНИЙ (SSE в реальном времени) ======
+    function connectRealtime() {
+      // Firebase Realtime Database поддерживает SSE-поток через REST
+      const sseUrl = `${DATABASE_URL}${MESSAGES_PATH}.json`;
+      const eventSource = new EventSource(sseUrl);
+
+      eventSource.onmessage = (event) => {
+        try {
+          const parsed = JSON.parse(event.data);
+          // В SSE-ответе Firebase может прийти { path: "/", data: ... }
+          if (parsed && parsed.data !== undefined) {
+            renderMessages(parsed.data);
+          } else {
+            renderMessages(parsed);
+          }
+        } catch (err) {
+          console.warn('Не удалось разобрать SSE-событие:', err);
+        }
+      };
+
+      eventSource.onerror = (err) => {
+        console.error('Ошибка SSE-соединения:', err);
+        // При ошибке можно попробовать переподключиться через некоторое время
+        eventSource.close();
+        setTimeout(connectRealtime, 5000);
+      };
+    }
+
+    // ====== ОТПРАВКА СООБЩЕНИЯ ======
+    formEl.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const text = inputEl.value.trim();
+      if (!text) return;
+
+      sendBtn.disabled = true;
+      inputEl.disabled = true;
+
+      try {
+        const response = await fetch(`${DATABASE_URL}${MESSAGES_PATH}.json`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: text,
+            timestamp: Date.now(),
+          }),
         });
 
-        // Если картинка уже в кэше браузера
-        if (img.complete) {
-            moveRandom();
-            setInterval(moveRandom, 1500);
+        if (!response.ok) {
+          throw new Error(`HTTP ${response.status}`);
         }
-    </script>
+
+        inputEl.value = '';
+      } catch (err) {
+        console.error('Ошибка отправки:', err);
+        alert('Не удалось отправить сообщение. Проверьте соединение или правила базы данных.');
+      } finally {
+        sendBtn.disabled = false;
+        inputEl.disabled = false;
+        inputEl.focus();
+      }
+    });
+
+    // ====== СТАРТ ======
+    connectRealtime();
+  </script>
 </body>
 </html>
